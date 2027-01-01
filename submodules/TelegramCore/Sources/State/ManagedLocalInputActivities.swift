@@ -143,8 +143,11 @@ private func actionFromActivity(_ activity: PeerInputActivity?) -> Api.SendMessa
 }
 
 private func requestActivity(postbox: Postbox, network: Network, accountPeerId: PeerId, peerId: PeerId, threadId: Int64?, activity: PeerInputActivity?) -> Signal<Void, NoError> {
-    if GhostSettings.shared.suppressesTyping && activity != .speakingInGroupCall {
-        return .complete()
+    if GhostSettings.shared.suppressesTyping {
+        // Speaking in a group call is not typing: the call itself needs it.
+        guard case .speakingInGroupCall = activity else {
+            return .complete()
+        }
     }
     return postbox.transaction { transaction -> Signal<Void, NoError> in
         if let peer = transaction.getPeer(peerId) {
