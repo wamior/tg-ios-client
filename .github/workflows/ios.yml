@@ -129,8 +129,9 @@ jobs:
           IOS_CONFIGURATION: ${{ inputs.configuration || 'release_arm64' }}
         run: BAZEL_CACHE="$HOME/telegram-bazel-cache" python -u ci/build_ios.py --source . --ci ci --output artifacts
 
+      # A fork's pull request can read this cache, so objects built with real API keys are never saved.
       - name: Save Bazel cache
-        if: ${{ always() }}
+        if: ${{ always() && inputs.compile_check }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -145,13 +146,21 @@ jobs:
           test -s "artifacts/Ghostgram-unsigned.ipa"
           echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
+      # The IPA holds the API keys and artifacts of a public repository are public: only the owner can decrypt it.
+      - name: Encrypt the IPA
+        if: ${{ !inputs.compile_check }}
+        run: |
+          set -euo pipefail
+          openssl smime -encrypt -binary -aes256 -outform DER -in artifacts/Ghostgram-unsigned.ipa -out artifacts/Ghostgram-unsigned.ipa.enc ci/artifact-cert.pem
+          rm artifacts/Ghostgram-unsigned.ipa
+
       - name: Save build artifact
         if: ${{ !inputs.compile_check }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ghostgram-${{ steps.manifest.outputs.build_number }}
           path: |
-            artifacts/Ghostgram-unsigned.ipa
+            artifacts/Ghostgram-unsigned.ipa.enc
             artifacts/build-manifest.json
           if-no-files-found: error
           retention-days: 3

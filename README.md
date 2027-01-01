@@ -23,7 +23,7 @@
 
 ## Сборка
 
-Нужны свои `api_id` и `api_hash` с [my.telegram.org](https://my.telegram.org). Добавьте их в секреты репозитория `TELEGRAM_API_ID` и `TELEGRAM_API_HASH`, затем запустите workflow **iOS**. Готовый `Ghostgram-unsigned.ipa` появится в артефактах запуска; перед установкой его нужно подписать, например через Sideloadly.
+Нужны свои `api_id` и `api_hash` с [my.telegram.org](https://my.telegram.org). Добавьте их в секреты репозитория `TELEGRAM_API_ID` и `TELEGRAM_API_HASH`, затем запустите workflow **iOS**. IPA содержит ваши ключи, поэтому в артефакты попадает зашифрованным: замените `ci/artifact-cert.pem` своим сертификатом и расшифруйте файл командой `openssl smime -decrypt -binary -inform DER -in Ghostgram-unsigned.ipa.enc -inkey private.pem -out Ghostgram-unsigned.ipa`. Перед установкой его нужно подписать, например через Sideloadly.
 
 ## Лицензия и авторы
 
