@@ -527,6 +527,14 @@ private final class TimeBasedCleanupImpl {
                         if isCancelled() {
                             return false
                         }
+                        // MARK: Ghostgram
+                        if filePaths.contains(where: { filePath in
+                            let path = filePath as NSString
+                            return path.deletingLastPathComponent == totalSizeBasedPath && MediaBox.ghostIsKept(basePath: totalSizeBasedPath, name: MediaBox.idForFileName(name: path.lastPathComponent))
+                        }) {
+                            return true
+                        }
+                        //
                         remainingSize -= size
                         
                         // Every path here is a hard link to the same inode; all of them

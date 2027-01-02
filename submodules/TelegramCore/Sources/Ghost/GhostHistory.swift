@@ -1,5 +1,6 @@
 import Foundation
 import Postbox
+import SwiftSignalKit
 import SGSimpleSettings
 
 /// What this client remembers about a message: when the server deleted it, and its texts before each edit.
@@ -70,8 +71,39 @@ private func ghostCanKeepHistory(_ message: Message) -> Bool {
     return !message.media.contains(where: { $0 is TelegramMediaAction || $0 is TelegramMediaExpiredContent })
 }
 
+private let ghostMaxFetchedFileSize: Int64 = 100 * 1024 * 1024
+
+/// Protects the files of a message its sender deleted from the cache cleanup. In a private chat it also asks for what
+/// had not been downloaded: the server often still serves a file shortly after its message is gone.
+private func ghostKeepMedia(of message: Message, mediaBox: MediaBox) {
+    var ids: [MediaResourceId] = []
+    addMessageMediaResourceIdsToRemove(message: message, resourceIds: &ids)
+    mediaBox.ghostKeep(Array(Set(ids)))
+    
+    guard mediaBox.isMainProcess, message.id.peerId.namespace == Namespaces.Peer.CloudUser else {
+        return
+    }
+    for media in message.effectiveMedia {
+        let resource: MediaResource
+        let contentType: MediaResourceUserContentType
+        if let image = media as? TelegramMediaImage, let representation = largestImageRepresentation(image.representations) {
+            resource = representation.resource
+            contentType = .image
+        } else if let file = media as? TelegramMediaFile, let size = file.size, size <= ghostMaxFetchedFileSize {
+            resource = file.resource
+            contentType = MediaResourceUserContentType(file: file)
+        } else {
+            continue
+        }
+        if mediaBox.completedResourcePath(resource) != nil {
+            continue
+        }
+        let _ = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: contentType, reference: .media(media: .message(message: MessageReference(message), media: media), resource: resource)).start()
+    }
+}
+
 /// Marks the stored messages of `ids` that the server deleted, and returns the ids that are still to be deleted here.
-func ghostKeepDeletedMessages(transaction: Transaction, ids: [MessageId]) -> [MessageId] {
+func ghostKeepDeletedMessages(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId]) -> [MessageId] {
     guard GhostSettings.shared.keepsHistory else {
         return ids
     }
@@ -88,6 +120,7 @@ func ghostKeepDeletedMessages(transaction: Transaction, ids: [MessageId]) -> [Me
             attributes.append(GhostHistoryMessageAttribute(deletedAt: timestamp, edits: currentMessage.ghostHistory?.edits ?? []))
             return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
         })
+        ghostKeepMedia(of: message, mediaBox: mediaBox)
         return false
     }
 }

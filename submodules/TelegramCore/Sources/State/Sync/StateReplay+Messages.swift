@@ -328,7 +328,7 @@ extension ReplayContext {
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
         let storedIds = transaction.messageIdsForGlobalIds(ids)
         let attributed = storedIds.count
-        let keptIds = Set(storedIds).subtracting(ghostKeepDeletedMessages(transaction: transaction, ids: storedIds))
+        let keptIds = Set(storedIds).subtracting(ghostKeepDeletedMessages(transaction: transaction, mediaBox: mediaBox, ids: storedIds))
         let keptGlobalIds = Set(keptIds.map { $0.id })
         let removedIds = ids.filter { !keptGlobalIds.contains($0) }
         var resourceIds: [MediaResourceId] = []
@@ -345,7 +345,7 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
-        let ids = ghostKeepDeletedMessages(transaction: transaction, ids: ids)
+        let ids = ghostKeepDeletedMessages(transaction: transaction, mediaBox: mediaBox, ids: ids)
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })

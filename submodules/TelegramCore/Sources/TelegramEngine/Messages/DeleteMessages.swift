@@ -47,6 +47,9 @@ public func _internal_deleteMessages(transaction: Transaction, mediaBox: MediaBo
                 if let message = transaction.getMessage(id) {
                     addMessageMediaResourceIdsToRemove(message: message, resourceIds: &resourceIds)
                 }
+            } else if let message = transaction.getMessage(id), message.ghostHistory?.deletedAt != nil {
+                // Ghostgram: its files outlive the cache cleanup, so they go together with the message.
+                addMessageMediaResourceIdsToRemove(message: message, resourceIds: &resourceIds)
             }
         }
     }

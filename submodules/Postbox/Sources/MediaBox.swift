@@ -373,6 +373,37 @@ public final class MediaBox {
         return "\(self.basePath)/\(fileNameForId(id))"
     }
     
+    // MARK: Ghostgram
+    // Files of the messages a sender deleted stay when the cache is cleaned. Each has an empty marker file, so every
+    // process of the app and every later launch agrees on them.
+    private static func ghostMarkerPath(basePath: String, name: String) -> String {
+        return "\(basePath)/ghost-kept/\(name)"
+    }
+    
+    static func ghostIsKept(basePath: String, name: String) -> Bool {
+        return access(MediaBox.ghostMarkerPath(basePath: basePath, name: name), F_OK) == 0
+    }
+    
+    private func ghostIsKept(_ id: MediaResourceId) -> Bool {
+        return MediaBox.ghostIsKept(basePath: self.basePath, name: self.fileNameForId(id))
+    }
+    
+    private func ghostRelease(_ id: MediaResourceId) {
+        unlink(MediaBox.ghostMarkerPath(basePath: self.basePath, name: self.fileNameForId(id)))
+    }
+    
+    /// Keeps the files of `ids` until they are removed with `force`, which is how deleting their message removes them.
+    public func ghostKeep(_ ids: [MediaResourceId]) {
+        if ids.isEmpty {
+            return
+        }
+        let _ = try? FileManager.default.createDirectory(atPath: self.basePath + "/ghost-kept", withIntermediateDirectories: true, attributes: nil)
+        for id in ids {
+            let _ = FileManager.default.createFile(atPath: MediaBox.ghostMarkerPath(basePath: self.basePath, name: self.fileNameForId(id)), contents: nil)
+        }
+    }
+    //
+    
     public func storePathsForId(_ id: MediaResourceId) -> ResourceStorePaths {
         return ResourceStorePaths(partial: "\(self.basePath)/\(fileNameForId(id))_partial", complete: "\(self.basePath)/\(fileNameForId(id))")
     }
@@ -2396,6 +2427,11 @@ public final class MediaBox {
                             continue outer
                         }
                     }
+                    // MARK: Ghostgram
+                    if MediaBox.ghostIsKept(basePath: self.basePath, name: MediaBox.idForFileName(name: path)) {
+                        count += 1
+                        continue outer
+                    }
                     
                     count += 1
                     unlink(self.basePath + "/" + path)
@@ -2461,7 +2497,14 @@ public final class MediaBox {
                             reportProgress(count)
                             continue
                         }
+                        // MARK: Ghostgram
+                        if self.ghostIsKept(id) {
+                            count += 3
+                            reportProgress(count)
+                            continue
+                        }
                     }
+                    self.ghostRelease(id) // MARK: Ghostgram
                     let paths = self.storePathsForId(id)
                     unlink(paths.complete)
                     unlink(paths.partial)
@@ -2573,7 +2616,12 @@ public final class MediaBox {
                         if self.keepResourceContexts[id] != nil {
                             continue
                         }
+                        // MARK: Ghostgram
+                        if self.ghostIsKept(id) {
+                            continue
+                        }
                     }
+                    self.ghostRelease(id) // MARK: Ghostgram
                     let paths = self.storePathsForId(id)
                     unlink(paths.complete)
                     unlink(paths.partial)
