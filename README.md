@@ -26,6 +26,8 @@
 
 Нужны свои `api_id` и `api_hash` с [my.telegram.org](https://my.telegram.org). Добавьте их в секреты репозитория `TELEGRAM_API_ID` и `TELEGRAM_API_HASH`, затем запустите workflow **iOS**. IPA содержит ваши ключи, поэтому в артефакты попадает зашифрованным: замените `ci/artifact-cert.pem` своим сертификатом и расшифруйте файл командой `openssl smime -decrypt -binary -inform DER -in Ghostgram-unsigned.ipa.enc -inkey private.pem -out Ghostgram-unsigned.ipa`. Перед установкой его нужно подписать, например через Sideloadly.
 
+Чтобы готовый IPA приходил в Telegram, добавьте секреты `TELEGRAM_BOT_TOKEN` (токен своего бота) и `TELEGRAM_OWNER_ID` (ваш числовой id) и нажмите в боте «Начать». Без них этот шаг пропускается.
+
 ## Лицензия и авторы
 
 GPL-2.0, см. [LICENSE](LICENSE). Основано на [Telegram-iOS](https://github.com/TelegramMessenger/Telegram-iOS) и [Swiftgram](https://github.com/Swiftgram/Telegram-iOS); сценарий сборки и пересылка копией взяты из [AyuGram-iOS](https://github.com/mapix3/AyuGram-iOS). Исходная инструкция Swiftgram: [docs/SWIFTGRAM_README.md](docs/SWIFTGRAM_README.md).

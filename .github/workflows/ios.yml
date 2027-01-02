@@ -146,6 +146,22 @@ jobs:
           test -s "artifacts/Ghostgram-unsigned.ipa"
           echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
+      # Before the encryption, and never a reason to lose the artifact below.
+      - name: Send the IPA to its owner in Telegram
+        if: ${{ !inputs.compile_check }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/deliver"
+          "$RUNNER_TEMP/deliver/bin/pip" install --quiet --require-hashes -r ci/deliver-requirements.txt
+          "$RUNNER_TEMP/deliver/bin/python" ci/deliver.py artifacts
+
       # The IPA holds the API keys and artifacts of a public repository are public: only the owner can decrypt it.
       - name: Encrypt the IPA
         if: ${{ !inputs.compile_check }}
