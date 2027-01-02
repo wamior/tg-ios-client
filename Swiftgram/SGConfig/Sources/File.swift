@@ -4,7 +4,7 @@ import BuildConfig
 public struct SGConfig: Codable {
     public var apiUrl: String = "https://api.disabled.invalid"
     public var webappUrl: String = "https://web.disabled.invalid"
-    public var botUsername: String = "SwiftgramBot"
+    public var botUsername: String = ""
     public var publicKey: String?
     public var iaps: [String] = []
 }

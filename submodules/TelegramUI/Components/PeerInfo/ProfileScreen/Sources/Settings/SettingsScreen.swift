@@ -408,7 +408,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         var items: [ContextMenuItem] = []
         // MARK: Swiftgram
         #if DEBUG
-        items.append(.action(ContextMenuActionItem(text: "Swiftgram Debug", icon: { _ in nil }, action: { [weak self] _, f in
+        items.append(.action(ContextMenuActionItem(text: "Ghostgram Debug", icon: { _ in nil }, action: { [weak self] _, f in
             guard let self else {
                 return
             }

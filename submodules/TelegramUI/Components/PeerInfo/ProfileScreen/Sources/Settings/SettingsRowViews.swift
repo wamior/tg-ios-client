@@ -163,9 +163,9 @@ enum SettingsRowBuilder {
                     cardRows.append(actionRow("addAccount", title: strings.Settings_AddAccount, image: PresentationResourcesItemList.plusIconImage(theme), action: .open(.addAccount)))
                 // MARK: Swiftgram
                 case .sgSwiftgram:
-                    cardRows.append(disclosure("sg.swiftgram", icon: PresentationResourcesSettings.swiftgram, title: "Swiftgram", destination: .sgSwiftgram))
+                    cardRows.append(disclosure("sg.swiftgram", icon: PresentationResourcesSettings.swiftgram, title: "Ghostgram", destination: .sgSwiftgram))
                 case .sgSwiftgramPro:
-                    cardRows.append(disclosure("sg.swiftgramPro", icon: PresentationResourcesSettings.swiftgramPro, title: "Swiftgram Pro", destination: .sgSwiftgramPro))
+                    cardRows.append(disclosure("sg.swiftgramPro", icon: PresentationResourcesSettings.swiftgramPro, title: "Ghostgram Pro", destination: .sgSwiftgramPro))
                 //
                 case let .bot(settingsBot):
                     // Today's bot rows: the app's settings icon (loaded by the view), its short name, "NEW" while not
