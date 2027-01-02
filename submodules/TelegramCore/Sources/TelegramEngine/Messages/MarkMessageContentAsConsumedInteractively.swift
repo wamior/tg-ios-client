@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 internal import TelegramApi
 import SwiftSignalKit
+import SGSimpleSettings
 
 func _internal_markMessageContentAsConsumedInteractively(postbox: Postbox, messageId: MessageId) -> Signal<Void, NoError> {
     return postbox.transaction { transaction -> Void in
@@ -167,7 +168,7 @@ func _internal_markReactionsOrPollVotesAsSeenInteractively(postbox: Postbox, mes
 
 /// The server's read of a message's contents. A cloud read clears its unseen reactions and votes too (the owner); a
 /// secret chat's read only consumes.
-func markMessageContentAsConsumedRemotely(transaction: Transaction, messageId: MessageId, consumeDate: Int32?) {
+func markMessageContentAsConsumedRemotely(transaction: Transaction, mediaBox: MediaBox? = nil, messageId: MessageId, consumeDate: Int32?) {
     if let message = transaction.getMessage(messageId) {
         let clearsReactionsAndVotes = messageId.peerId.namespace != Namespaces.Peer.SecretChat
         var updateMessage = false
@@ -203,8 +204,10 @@ func markMessageContentAsConsumedRemotely(transaction: Transaction, messageId: M
         
         let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
         let countdownBeginTime = consumeDate ?? timestamp
+        let keepHistory = GhostSettings.shared.keepsHistory
+        var expiredAndKept = false
         
-        for i in 0 ..< updatedAttributes.count {
+        for i in (0 ..< updatedAttributes.count).reversed() {
             if let attribute = updatedAttributes[i] as? AutoremoveTimeoutMessageAttribute {
                 if (attribute.countdownBeginTime == nil || attribute.countdownBeginTime == 0) && message.containsSecretMedia {
                     updatedAttributes[i] = AutoremoveTimeoutMessageAttribute(timeout: attribute.timeout, countdownBeginTime: countdownBeginTime)
@@ -213,16 +216,21 @@ func markMessageContentAsConsumedRemotely(transaction: Transaction, messageId: M
                     if message.id.peerId.namespace == Namespaces.Peer.SecretChat {
                     } else {
                         if attribute.timeout == viewOnceTimeout || timestamp >= autoremoveExpiryTimestamp(countdownBeginTime: countdownBeginTime, timeout: attribute.timeout) {
-                            for i in 0 ..< updatedMedia.count {
-                                if let _ = updatedMedia[i] as? TelegramMediaImage {
-                                    updatedMedia[i] = TelegramMediaExpiredContent(data: .image)
-                                } else if let file = updatedMedia[i] as? TelegramMediaFile {
-                                    if file.isInstantVideo {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .videoMessage)
-                                    } else if file.isVoice {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .voiceMessage)
-                                    } else {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .file)
+                            if keepHistory {
+                                updatedAttributes.remove(at: i)
+                                expiredAndKept = true
+                            } else {
+                                for j in 0 ..< updatedMedia.count {
+                                    if let _ = updatedMedia[j] as? TelegramMediaImage {
+                                        updatedMedia[j] = TelegramMediaExpiredContent(data: .image)
+                                    } else if let file = updatedMedia[j] as? TelegramMediaFile {
+                                        if file.isInstantVideo {
+                                            updatedMedia[j] = TelegramMediaExpiredContent(data: .videoMessage)
+                                        } else if file.isVoice {
+                                            updatedMedia[j] = TelegramMediaExpiredContent(data: .voiceMessage)
+                                        } else {
+                                            updatedMedia[j] = TelegramMediaExpiredContent(data: .file)
+                                        }
                                     }
                                 }
                             }
@@ -236,23 +244,37 @@ func markMessageContentAsConsumedRemotely(transaction: Transaction, messageId: M
                     
                     if message.id.peerId.namespace == Namespaces.Peer.SecretChat {
                     } else {
-                        for i in 0 ..< updatedMedia.count {
-                            if attribute.timeout == viewOnceTimeout || timestamp >= autoremoveExpiryTimestamp(countdownBeginTime: countdownBeginTime, timeout: attribute.timeout) {
-                                if let _ = updatedMedia[i] as? TelegramMediaImage {
-                                    updatedMedia[i] = TelegramMediaExpiredContent(data: .image)
-                                } else if let file = updatedMedia[i] as? TelegramMediaFile {
-                                    if file.isInstantVideo {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .videoMessage)
-                                    } else if file.isVoice {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .voiceMessage)
-                                    } else {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .file)
+                        if attribute.timeout == viewOnceTimeout || timestamp >= autoremoveExpiryTimestamp(countdownBeginTime: countdownBeginTime, timeout: attribute.timeout) {
+                            if keepHistory {
+                                updatedAttributes.remove(at: i)
+                                expiredAndKept = true
+                            } else {
+                                for j in 0 ..< updatedMedia.count {
+                                    if let _ = updatedMedia[j] as? TelegramMediaImage {
+                                        updatedMedia[j] = TelegramMediaExpiredContent(data: .image)
+                                    } else if let file = updatedMedia[j] as? TelegramMediaFile {
+                                        if file.isInstantVideo {
+                                            updatedMedia[j] = TelegramMediaExpiredContent(data: .videoMessage)
+                                        } else if file.isVoice {
+                                            updatedMedia[j] = TelegramMediaExpiredContent(data: .voiceMessage)
+                                        } else {
+                                            updatedMedia[j] = TelegramMediaExpiredContent(data: .file)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+        
+        if expiredAndKept {
+            let history = message.ghostHistory
+            updatedAttributes.removeAll { $0 is GhostHistoryMessageAttribute }
+            updatedAttributes.append(GhostHistoryMessageAttribute(deletedAt: history?.deletedAt ?? timestamp, edits: history?.edits ?? []))
+            if let mediaBox = mediaBox {
+                ghostKeepMedia(of: message, mediaBox: mediaBox)
             }
         }
         

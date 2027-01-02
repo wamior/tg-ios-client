@@ -4,6 +4,7 @@ import SwiftSignalKit
 internal import TelegramApi
 import MtProtoKit
 import EncryptionProvider
+import SGSimpleSettings
 
 /// Messages: added (to a history, scheduled, quick replies), edited and deleted, and ephemeral replacements; what hangs
 /// off a message: polls, media and web pages, pins, views, reactions, transcriptions, extended media; drafts and
@@ -128,7 +129,31 @@ extension ReplayContext {
             }
         }
 
+        if GhostSettings.shared.keepsHistory {
+            for i in 0 ..< messages.count {
+                guard case let .Id(id) = messages[i].id, messages[i].media.contains(where: { $0 is TelegramMediaExpiredContent }), let previous = transaction.getMessage(id) else {
+                    continue
+                }
+                let preserved = ghostPreservingUnexpiredMedia(previous: previous, updated: messages[i])
+                if preserved.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) {
+                    messages[i] = preserved
+                    ghostKeepMedia(of: previous, mediaBox: mediaBox)
+                }
+            }
+        }
+
         let _ = transaction.addMessages(messages, location: location)
+
+        if GhostSettings.shared.keepsHistory {
+            for message in messages {
+                guard case let .Id(id) = message.id, message.attributes.contains(where: { $0 is AutoclearTimeoutMessageAttribute || $0 is AutoremoveTimeoutMessageAttribute }) else {
+                    continue
+                }
+                if let stored = transaction.getMessage(id) {
+                    ghostKeepMedia(of: stored, mediaBox: mediaBox)
+                }
+            }
+        }
         if atTheTop {
             for message in messages {
                 let chatPeerId = message.id.peerId

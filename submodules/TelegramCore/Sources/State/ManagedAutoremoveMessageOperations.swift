@@ -3,6 +3,7 @@ import Postbox
 import SwiftSignalKit
 internal import TelegramApi
 import MtProtoKit
+import SGSimpleSettings
 
 private typealias SignalKitTimer = SwiftSignalKit.Timer
 
@@ -83,24 +84,36 @@ func managedAutoremoveMessageOperations(network: Network, postbox: Postbox, isRe
 
                     if let message = transaction.getMessage(entry.messageId) {
                         if message.id.peerId.namespace == Namespaces.Peer.SecretChat || isRemove {
-                            _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [entry.messageId])
+                            let idsToDelete = ghostKeepDeletedMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [entry.messageId])
+                            if idsToDelete.isEmpty {
+                                transaction.clearTimestampBasedAttribute(id: entry.messageId, tag: tag)
+                            } else {
+                                _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: idsToDelete)
+                            }
                         } else {
+                            let keepHistory = GhostSettings.shared.keepsHistory
+                            let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+                            if keepHistory {
+                                ghostKeepMedia(of: message, mediaBox: postbox.mediaBox)
+                            }
                             transaction.updateMessage(message.id, update: { currentMessage in
                                 var storeForwardInfo: StoreMessageForwardInfo?
                                 if let forwardInfo = currentMessage.forwardInfo {
                                     storeForwardInfo = StoreMessageForwardInfo(authorId: forwardInfo.author?.id, sourceId: forwardInfo.source?.id, sourceMessageId: forwardInfo.sourceMessageId, date: forwardInfo.date, authorSignature: forwardInfo.authorSignature, psaType: forwardInfo.psaType, flags: forwardInfo.flags)
                                 }
                                 var updatedMedia = currentMessage.media
-                                for i in 0 ..< updatedMedia.count {
-                                    if let _ = updatedMedia[i] as? TelegramMediaImage {
-                                        updatedMedia[i] = TelegramMediaExpiredContent(data: .image)
-                                    } else if let file = updatedMedia[i] as? TelegramMediaFile {
-                                        if file.isInstantVideo {
-                                            updatedMedia[i] = TelegramMediaExpiredContent(data: .videoMessage)
-                                        } else if file.isVoice {
-                                            updatedMedia[i] = TelegramMediaExpiredContent(data: .voiceMessage)
-                                        } else {
-                                            updatedMedia[i] = TelegramMediaExpiredContent(data: .file)
+                                if !keepHistory {
+                                    for i in 0 ..< updatedMedia.count {
+                                        if let _ = updatedMedia[i] as? TelegramMediaImage {
+                                            updatedMedia[i] = TelegramMediaExpiredContent(data: .image)
+                                        } else if let file = updatedMedia[i] as? TelegramMediaFile {
+                                            if file.isInstantVideo {
+                                                updatedMedia[i] = TelegramMediaExpiredContent(data: .videoMessage)
+                                            } else if file.isVoice {
+                                                updatedMedia[i] = TelegramMediaExpiredContent(data: .voiceMessage)
+                                            } else {
+                                                updatedMedia[i] = TelegramMediaExpiredContent(data: .file)
+                                            }
                                         }
                                     }
                                 }
@@ -111,8 +124,14 @@ func managedAutoremoveMessageOperations(network: Network, postbox: Postbox, isRe
                                         break
                                     }
                                 }
+                                if keepHistory {
+                                    let history = currentMessage.ghostHistory
+                                    updatedAttributes.removeAll { $0 is GhostHistoryMessageAttribute }
+                                    updatedAttributes.append(GhostHistoryMessageAttribute(deletedAt: history?.deletedAt ?? timestamp, edits: history?.edits ?? []))
+                                }
                                 return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: updatedAttributes, media: updatedMedia))
                             })
+                            transaction.clearTimestampBasedAttribute(id: entry.messageId, tag: tag)
                         }
                     } else {
                         transaction.clearTimestampBasedAttribute(id: entry.messageId, tag: tag)

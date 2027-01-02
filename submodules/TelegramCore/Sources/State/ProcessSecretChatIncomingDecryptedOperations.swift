@@ -301,7 +301,7 @@ func processSecretChatIncomingDecryptedOperations(encryptionProvider: Encryption
                                                 }
                                             }
                                         }
-                                        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: filteredMessageIds)
+                                        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ghostKeepDeletedMessages(transaction: transaction, mediaBox: mediaBox, ids: filteredMessageIds))
                                     }
                                 case .clearHistory:
                                     _internal_clearHistory(transaction: transaction, mediaBox: mediaBox, peerId: peerId, threadId: nil, namespaces: .all)
@@ -313,7 +313,7 @@ func processSecretChatIncomingDecryptedOperations(encryptionProvider: Encryption
                                         }
                                     }
                                     for messageId in messageIds {
-                                        markMessageContentAsConsumedRemotely(transaction: transaction, messageId: messageId, consumeDate: nil)
+                                        markMessageContentAsConsumedRemotely(transaction: transaction, mediaBox: mediaBox, messageId: messageId, consumeDate: nil)
                                     }
                                 default:
                                     break
